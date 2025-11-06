@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Monthly Work Plan — Faculty of Computer Science</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Monthly Work Plan — Faculty of Computer Science &amp; Engineering</h1>
+        <p class="lead">Interactive table: edit cells, add rows, save locally, export CSV, print.</p>
+      </div>
+      <div class="controls">
+        <input id="search" class="search" placeholder="Search month, activity, responsible..." />
+      </div>
+    </header>
+
+    <section class="card" id="app">
+      <div class="toolbar">
+        <button class="btn" id="addRow">+ Add Row</button>
+        <button class="btn secondary" id="clearAll">Clear All</button>
+        <button class="btn ghost" id="saveLocal">Save (Local)</button>
+        <button class="btn" id="loadLocal">Load</button>
+        <button class="btn" id="exportCsv">Export CSV</button>
+        <button class="btn warn" id="printBtn">Print</button>
+      </div>
+
+      <div style="overflow:auto;max-height:62vh">
+        <table id="planTable">
+          <thead>
+            <tr>
+              <th class="month">Month</th>
+              <th>Objectives / Activities</th>
+              <th>Responsible Person(s)</th>
+              <th>Expected Output</th>
+              <th>Resources Required</th>
+              <th>Remarks / Status</th>
+              <th style="width:90px;text-align:center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- rows populated by JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <footer>
+        Tip: double-click any cell to edit. Changes are kept in your browser when you click Save (Local).
+      </footer>
+    </section>
+  </div>
+
+  <template id="rowTemplate">
+    <tr>
+      <td class="month" contenteditable="true"></td>
+      <td contenteditable="true"></td>
+      <td contenteditable="true"></td>
+      <td contenteditable="true"></td>
+      <td contenteditable="true"></td>
+      <td contenteditable="true"></td>
+      <td style="text-align:center">
+        <button class="btn ghost btn-delete">Delete</button>
+      </td>
+    </tr>
+  </template>
+
+  <script>
+    // Default data (monthly template)
+    const defaultRows = [
+      ['January','Prepare semester course schedules; Conduct faculty meeting for planning; Review and update lab equipment','Dean, HoDs, Lab Technicians','Updated academic plan and lab readiness','Computers, Projector, Meeting room',''],
+      ['February','Start teaching activities; Conduct student orientation; Launch academic advising program','Lecturers, Academic Advisors','Smooth class operations and guided students','Classrooms, Orientation materials',''],
+      ['March','Mid-semester exams; Staff development workshop','Exam Committee, HR, Dean','Exam results, improved staff capacity','Training materials',''],
+      ['April','Research proposal presentations; Maintenance of computer labs','Research Committee, Lab Technicians','Approved proposals, upgraded labs','Internet, tools, materials',''],
+      ['May','Community outreach projects; Curriculum review session','Faculty team, Curriculum Committee','Community report, improved curriculum','Transport, documents',''],
+      ['June','Final exams and marking; Semester evaluation meeting','Exam Committee, Dean','Final results, evaluation report','Exam papers, meeting room',''],
+      ['July','Vacation period / academic break; Lab and server maintenance','IT Team, Lab Technicians','Stable IT systems','Maintenance kits',''],
+      ['August','Plan for next semester; Staff recruitment / training','Dean, HR Department','Updated staffing plan','Job ads, HR resources',''],
+      ['September','New semester opening; Orientation for new students','Dean, Academic Affairs','Successful semester start','Orientation kits',''],
+      ['October','Mid-semester exams; Research seminars','Lecturers, Research Team','Seminar reports, exam results','Presentation tools',''],
+      ['November','Community and industry collaboration; Internship coordination','Internship Coordinator, Dean','Internship placements','Transport, letters',''],
+      ['December','Final exams; Annual performance review; Prepare annual report','Dean, Exam Committee, Admin','Annual report, faculty evaluation','Reports, data','']
+    ];
+
+    const table = document.getElementById('planTable').querySelector('tbody');
+    const template = document.getElementById('rowTemplate');
+    const STORAGE_KEY = 'faculty_workplan_v1';
+
+    function render(rows){
+      table.innerHTML = '';
+      rows.forEach(r => {
+        const tr = template.content.firstElementChild.cloneNode(true);
+        const tds = tr.querySelectorAll('td');
+        for(let i=0;i<6;i++) tds[i].innerText = r[i] || '';
+        tr.querySelector('.btn-delete').addEventListener('click', ()=>{ tr.remove(); });
+        table.appendChild(tr);
+      });
+    }
+
+    // initial render
+    render(defaultRows);
+
+    // add row
+    document.getElementById('addRow').addEventListener('click', ()=>{
+      const tr = template.content.firstElementChild.cloneNode(true);
+      tr.querySelector('.btn-delete').addEventListener('click', ()=>{ tr.remove(); });
+      table.appendChild(tr);
+    });
+
+    // save to localStorage
+    document.getElementById('saveLocal').addEventListener('click', ()=>{
+      const data = readTable();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      toast('Saved locally');
+    });
+
+    // load from localStorage
+    document.getElementById('loadLocal').addEventListener('click', ()=>{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw){ toast('No saved data found'); return; }
+      try{
+        const data = JSON.parse(raw);
+        render(data);
+        toast('Loaded saved plan');
+      }catch(e){toast('Failed to load');}
+    });
+
+    // clear all (reset to default)
+    document.getElementById('clearAll').addEventListener('click', ()=>{
+      if(!confirm('Clear all rows and reset to the monthly template?')) return;
+      render(defaultRows);
+    });
+
+    // export csv
+    document.getElementById('exportCsv').addEventListener('click', ()=>{
+      const data = readTable();
+      const csv = toCSV(data);
+      const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'monthly_workplan_faculty_cs.csv'; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // print
+    document.getElementById('printBtn').addEventListener('click', ()=>{
+      window.print();
+    });
+
+    // search
+    document.getElementById('search').addEventListener('input', (e)=>{
+      const q = e.target.value.trim().toLowerCase();
+      for(const row of table.querySelectorAll('tr')){
+        const text = row.innerText.toLowerCase();
+        row.style.display = text.includes(q) ? '' : 'none';
+      }
+    });
+
+    // read table data into array
+    function readTable(){
+      const rows = [];
+      for(const tr of table.querySelectorAll('tr')){
+        const cells = tr.querySelectorAll('td');
+        if(cells.length < 6) continue;
+        const r = [];
+        for(let i=0;i<6;i++) r.push(cells[i].innerText.trim());
+        // if empty month and all empty skip
+        if(r.every(c=>c==='')) continue;
+        rows.push(r);
+      }
+      return rows;
+    }
+
+    function toCSV(rows){
+      const header = ['Month','Objectives / Activities','Responsible Person(s)','Expected Output','Resources Required','Remarks / Status'];
+      const lines = [header.map(escapeCSV).join(',')];
+      rows.forEach(r => lines.push(r.map(escapeCSV).join(',')));
+      return lines.join('\n');
+    }
+    function escapeCSV(s){
+      if(s == null) return '';
+      const need = /[",\n,]/.test(s);
+      const out = String(s).replace(/"/g,'""');
+      return need ? '"'+out+'"' : out;
+    }
+
+    // small toast notification
+    let toastTimer = null;
+    function toast(msg){
+      let el = document.getElementById('toast');
+      if(!el){
+        el = document.createElement('div'); el.id='toast';
+        Object.assign(el.style,{position:'fixed',right:'18px',bottom:'18px',padding:'10px 14px',background:'rgba(0,0,0,0.6)',color:'#e6eef6',borderRadius:'8px',boxShadow:'0 6px 18px rgba(0,0,0,0.6)',zIndex:9999});
+        document.body.appendChild(el);
+      }
+      el.innerText = msg;
+      el.style.opacity = '1';
+      if(toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(()=>{ el.style.opacity='0'; },1800);
+    }
+
+    // initialize: try load saved else keep defaults
+    (function init(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){
+        try{ render(JSON.parse(raw)); }catch(e){ render(defaultRows); }
+      }else{
+        render(defaultRows);
+      }
+    })();
+
+    // accessibility: allow Enter to insert newline in contenteditable
+    document.addEventListener('keydown', (e)=>{
+      const el = document.activeElement;
+      if(el && el.isContentEditable && e.key === 'Enter'){
+        e.preventDefault();
+        document.execCommand('insertHTML', false, '\n');
+      }
+    });
+  </script>
+</body>
+</html>
